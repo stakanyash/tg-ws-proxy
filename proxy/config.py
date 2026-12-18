@@ -75,6 +75,8 @@ class ProxyConfig:
     fake_tls_domain: str = ''
     proxy_protocol: bool = False
     force_test_dc: bool = False
+    bot_api_proxy_port: int = 0
+    bot_api_proxy_host: str = ''
 
     @property
     def h2_enabled(self) -> bool:

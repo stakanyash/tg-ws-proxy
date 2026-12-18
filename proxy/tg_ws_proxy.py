@@ -38,6 +38,7 @@ from .network_debug import log_ws_flow
 from .event_loop import (
     ClientStreamProtocol, abort_transport, install_proactor_socket_guard, install_self_pipe_guard,
 )
+from .bot_api_proxy import BotApiProxyServer, BotApiTunnel
 from ._aes import Cipher, algorithms, modes
 
 
@@ -477,6 +478,10 @@ async def _run(stop_event: Optional[asyncio.Event] = None):
         log.info('  CF H2 media:   enabled')
     if proxy_config.disable_secure:
         log.info("  No secure:     enabled (port 80 for CF proxy/worker)")
+    if proxy_config.bot_api_proxy_port > 0:
+        log.info("  Bot API proxy: %s:%d (HTTP CONNECT via CF worker)",
+                 proxy_config.bot_api_proxy_host or proxy_config.host,
+                 proxy_config.bot_api_proxy_port)
     log.info("=" * 60)
     log.info("  Connect:")
     if ftls:
@@ -522,7 +527,17 @@ async def _run(stop_event: Optional[asyncio.Event] = None):
             pass
 
     serve_task = stop_task = watchdog_task = None
+    bot_api_server = None
     try:
+        if proxy_config.bot_api_proxy_port > 0:
+            bot_api_tunnel = BotApiTunnel(
+                proxy_config.cfproxy_worker_domains)
+            bot_api_server = BotApiProxyServer(
+                proxy_config.bot_api_proxy_host or proxy_config.host,
+                proxy_config.bot_api_proxy_port,
+                bot_api_tunnel,
+            )
+            await bot_api_server.start()
         while True:
             serve_task = asyncio.create_task(server.serve_forever())
             stop_task = (asyncio.create_task(stop_event.wait())
@@ -590,6 +605,9 @@ async def _run(stop_event: Optional[asyncio.Event] = None):
             if task is not None:
                 await _quiet_cancel(task)
         await server.wait_closed()
+        if bot_api_server is not None:
+            await bot_api_server.close()
+            bot_api_server = None
         await ws_pool.close()
         await cf_worker_pool.close()
         if cf_h2_pool is not None:
@@ -667,6 +685,12 @@ def main():
     ap.add_argument('--proxy-protocol', action='store_true',
                     help='Accept PROXY protocol v1 header '
                          '(for use behind nginx/haproxy with proxy_protocol on)')
+    ap.add_argument('--bot-api-proxy-port', type=int, default=0, metavar='PORT',
+                    help='Listen port for the Bot API HTTP CONNECT proxy '
+                         '(0 disables; requires --cfproxy-worker-domain)')
+    ap.add_argument('--bot-api-proxy-host', type=str, default=None, metavar='HOST',
+                    help='Listen host for the Bot API HTTP CONNECT proxy '
+                         '(default: value of --host)')
     args = ap.parse_args()
 
     if args.dc_ip is None:
@@ -697,6 +721,15 @@ def main():
         secret_hex = os.urandom(16).hex()
         log.info("Generated secret: %s", secret_hex)
 
+    if not 0 <= args.bot_api_proxy_port <= 65535:
+        log.error("--bot-api-proxy-port must be between 0 and 65535")
+        sys.exit(1)
+    if (args.bot_api_proxy_port > 0
+            and not coerce_domain_list(args.cfproxy_worker_domain)):
+        log.error("--bot-api-proxy-port requires at least one "
+                  "--cfproxy-worker-domain")
+        sys.exit(1)
+
     proxy_config.port = args.port
     proxy_config.host = args.host
     proxy_config.secret = secret_hex
@@ -711,6 +744,9 @@ def main():
     proxy_config.fake_tls_domain = args.fake_tls_domain.strip()
     proxy_config.proxy_protocol = args.proxy_protocol
     proxy_config.force_test_dc = args.force_test_dc
+    proxy_config.bot_api_proxy_port = args.bot_api_proxy_port
+    proxy_config.bot_api_proxy_host = (
+        args.bot_api_proxy_host.strip() if args.bot_api_proxy_host else '')
 
     log_level = logging.DEBUG if args.verbose else logging.INFO
     log_fmt = logging.Formatter('%(asctime)s  %(levelname)-5s  %(message)s',

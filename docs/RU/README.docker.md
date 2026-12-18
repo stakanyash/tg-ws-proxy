@@ -43,6 +43,8 @@ tg://proxy?server=172.17.0.2&port=1443&secret=dd68f127db1d...
 | `TG_WS_PROXY_DC_IPS`    | `Пары «номер DC:IP» через пробел`                             | `2:149.154.167.220 4:149.154.167.220` |
 | `TG_WS_PROXY_CF_WORKER` | `Домен Cloudflare Worker`                                     | `None`                                |
 | `TG_WS_PROXY_NO_SECURE` | `Использовать 80 порт для подключения к CF-proxy и CF-Worker` | `False`                               |
+| `TG_WS_PROXY_BOT_API_PORT` | `Локальный порт HTTP CONNECT-прокси Bot API (0 — выключен; нужен Worker)` | `0` |
+| `TG_WS_PROXY_BOT_API_HOST` | `Адрес прослушивания Bot API HTTP-прокси` | `0.0.0.0` |
 
 Пример с ручным указанием секрета:
 
@@ -60,6 +62,18 @@ docker run -d \
  ```bash
 openssl rand -hex 16  
 ```
+
+## Bot API через Worker
+
+Бот, использующий HTTPS Bot API, не может подключаться к MTProto-прослушивателю.
+Транспорт Cloudflare Worker — это TCP-over-WebSocket-ретранслятор; Worker из
+документации разрешает только `dst=api.telegram.org:443`. В образе есть HTTP
+CONNECT-прокси, передающий `api.telegram.org:443` через Worker. Укажите
+`TG_WS_PROXY_BOT_API_PORT=8080` и
+`TG_WS_PROXY_CF_WORKER=<домен-worker>`, затем направьте HTTP-прокси бота на
+`http://<контейнер-прокси>:8080`. Держите контейнеры в одной Docker-сети и не
+публикуйте порт Bot API: в нём нет аутентификации. Разрешён только
+`api.telegram.org`.
 
 ## Настройка Telegram Desktop
 

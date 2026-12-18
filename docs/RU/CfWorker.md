@@ -41,6 +41,8 @@ workers.dev
 ```javascript
 import { connect } from "cloudflare:sockets";
 
+const ALLOWED_DST = "api.telegram.org";
+
 function toBytes(data) {
 	if (data instanceof ArrayBuffer) {
 		return new Uint8Array(data);
@@ -66,12 +68,16 @@ export default {
 		}
 
 		const dst = url.searchParams.get("dst");
+		if (dst !== ALLOWED_DST) {
+			return new Response("Forbidden destination", { status: 403 });
+		}
+
 		const pair = new WebSocketPair();
 		const client = pair[0];
 		const server = pair[1];
 		server.accept();
 
-		const socket = connect({ hostname: dst, port: 443 });
+		const socket = connect({ hostname: ALLOWED_DST, port: 443 });
 		const tcpReader = socket.readable.getReader();
 		const tcpWriter = socket.writable.getWriter();
 
@@ -123,3 +129,10 @@ export default {
 	},
 };
 ```
+
+Worker отклоняет любой `dst`, кроме `api.telegram.org`, с HTTP `403` до
+открытия TCP-соединения. Поэтому он предназначен только для Telegram Bot API
+и не может использоваться как универсальный TCP-ретранслятор. В частности,
+он больше не принимает IP-адреса DC Telegram, которые использует MTProto
+CF Worker fallback; для этого fallback при необходимости используйте
+отдельный Worker.

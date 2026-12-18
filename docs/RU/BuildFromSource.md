@@ -61,6 +61,8 @@ tg-ws-proxy [--port PORT] [--host HOST] [--dc-ip DC:IP ...] [-v]
 | `--log-file` | выкл. | Путь к файлу, в который будут сохраняться логи |
 | `--log-max-mb` | `5` | Максимальный размер файла логов в МБ (после этого начинается перезапись) |
 | `--log-backups` | `1` | Сколько старых файлов логов хранить при ротации (минимум 1) |
+| `--bot-api-proxy-port` | `0` | Включить локальный HTTP CONNECT-прокси на этом порту для HTTPS Bot API через Cloudflare Worker. Требует `--cfproxy-worker-domain`. |
+| `--bot-api-proxy-host` | значение `--host` | Адрес прослушивания Bot API HTTP-прокси. |
 | `-v`, `--verbose` | выкл. | Подробное логирование (DEBUG) |
 
 **Примеры:**
@@ -77,4 +79,13 @@ tg-ws-proxy -v --dc-ip
 
 # Fake TLS маскировка (ee-secret)
 tg-ws-proxy --fake-tls-domain example.com
+
+# HTTPS-прокси Telegram Bot API через Cloudflare Worker
+# (в боте укажите TELEGRAM_PROXY_URL=http://127.0.0.1:8080)
+tg-ws-proxy --cfproxy-worker-domain example.workers.dev \
+  --bot-api-proxy-port 8080 --bot-api-proxy-host 127.0.0.1
 ```
+
+Bot API-прокси принимает HTTP `CONNECT` только для `api.telegram.org:443` и
+передаёт TLS-поток через существующий транспорт Cloudflare Worker. Для
+Telegram Desktop он не нужен и MTProto-прослушиватель не меняет.

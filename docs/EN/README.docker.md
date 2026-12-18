@@ -43,6 +43,8 @@ All settings are configured using environment variables when running the contain
 | `TG_WS_PROXY_DC_IPS`    | DC number:IP pairs separated by space              | `2:149.154.167.220 4:149.154.167.220` |
 | `TG_WS_PROXY_CF_WORKER` | Cloudflare Worker domain                           | `None`                                |
 | `TG_WS_PROXY_NO_SECURE` | Use 80 port for CF-proxy and CF-worker connections | `False`                               |
+| `TG_WS_PROXY_BOT_API_PORT` | Local Bot API HTTP CONNECT proxy port (`0` disables; requires the Worker) | `0` |
+| `TG_WS_PROXY_BOT_API_HOST` | Listen host for the Bot API HTTP proxy | `0.0.0.0` |
 
 Example with manually specified secret:
 
@@ -60,6 +62,18 @@ To generate a secret, you can use:
 ```bash
 openssl rand -hex 16  
 ```
+
+## Telegram Bot API through the Worker
+
+A Telegram bot that uses the HTTPS Bot API cannot use the MTProto listener. The
+Cloudflare Worker transport is a TCP-over-WebSocket relay; the documented
+Worker is limited to `dst=api.telegram.org:443`. The image also contains an
+HTTP CONNECT proxy that relays `api.telegram.org:443` through the Worker. Set
+`TG_WS_PROXY_BOT_API_PORT=8080` and
+`TG_WS_PROXY_CF_WORKER=<worker-domain>`, then point the bot's HTTP proxy
+setting at `http://<proxy-container>:8080`. Keep both containers on the same
+Docker network and do not publish the Bot API port; it has no authentication.
+Only `api.telegram.org` is allowed as a target.
 
 ## Configuring Telegram Desktop
 
